@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tugas Harian</title>
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- SheetJS/XLSX Library for Excel Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type=number] { -moz-appearance: textfield; }
+        .modal-overlay, .loader-overlay { background-color: rgba(0,0,0,0.5); }
+        .tab-btn.active { background-color: #3b82f6; color: white; border-color: #3b82f6; }
+        .tab-btn:not(.active) { background-color: white; color: #4b5563; border-color: transparent; }
+        #scheduleTable th, #scheduleTable td {
+            min-width: 70px;
+            text-align: center;
+            border: 1px solid #e5e7eb;
+            padding: 2px;
+        }
+        #scheduleTable th:first-child, #scheduleTable td:first-child {
+            min-width: 150px;
+            text-align: left;
+            position: sticky;
+            left: 0;
+            background-color: #f9fafb;
+            z-index: 10;
+        }
+        #scheduleTable thead th {
+             position: sticky;
+             top: 0;
+             background-color: #f3f4f6;
+             z-index: 20;
+        }
+        .schedule-select {
+            width: 100%;
+            border: none;
+            text-align: center;
+            background-color: transparent;
+            font-size: 12px;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            padding: 4px 2px;
+        }
+        .schedule-select:focus {
+            outline: 1px solid #3b82f6;
+            background-color: white;
+        }
+        .sunday-col {
+            background-color: #fee2e2; /* Light red for Sundays */
+        }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen overflow-hidden flex flex-col text-sm">
+    
+    <header class="text-center py-3 bg-white shadow-md no-print flex justify-between items-center px-4">
+        <div></div> <!-- Spacer -->
+        <h1 class="text-xl sm:text-2xl font-bold text-gray-800">Tugas Harian</h1>
+        <button id="openSettingsBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold py-2 px-4 rounded-lg flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0L8.21 5.15c-.5.38-1.02.7-1.58.94L4.08 7.5c-1.48.38-2.17 2.24-1.08 3.32l1.43 1.43c.27.27.44.64.49 1.02l.2 1.9c.12 1.5.97 2.78 2.45 2.78h.1c1.48 0 2.33-1.28 2.45-2.78l.2-1.9c.05-.38.22-.75.49-1.02l1.43-1.43c1.09-1.08.4-2.94-1.08-3.32l-2.55-.65c-.56-.24-1.08-.56-1.58-.94l-.3-1.98zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" /></svg>
+            Kelola Data
+        </button>
+    </header>
+
+    <main class="flex-grow flex flex-col p-4 overflow-hidden">
+        <!-- Tab Buttons -->
+        <div class="no-print mb-4 flex border-b border-gray-200 flex-wrap">
+            <button id="tabJadwalGajiBtn" class="tab-btn active font-semibold py-2 px-6 rounded-t-lg border-b-2 focus:outline-none">Jadwal & Gaji</button>
+            <button id="tabKaryawanBtn" class="tab-btn font-semibold py-2 px-6 rounded-t-lg border-b-2 focus:outline-none">Laporan Karyawan</button>
+            <button id="tabTarikDataBtn" class="tab-btn font-semibold py-2 px-6 rounded-t-lg border-b-2 focus:outline-none">Tarik Data</button>
+            <button id="tabPerhitunganBtn" class="tab-btn font-semibold py-2 px-6 rounded-t-lg border-b-2 focus:outline-none">Perhitungan</button>
+            <button id="tabLaporanBtn" class="tab-btn font-semibold py-2 px-6 rounded-t-lg border-b-2 focus:outline-none">Laporan Setoran</button>
+        </div>
+
+        <!-- Tab Content -->
+        <div class="flex-grow overflow-hidden">
+            <!-- === TAB JADWAL & GAJI === -->
+            <div id="jadwalGajiContent" class="bg-white p-4 rounded-xl shadow-lg h-full flex flex-col overflow-y-auto">
+                <div class="flex-shrink-0">
+                    <div class="flex justify-between items-center mb-4">
+                         <h2 class="text-lg font-semibold text-gray-700 border-l-4 border-cyan-500 pl-3">Input Jadwal Kerja</h2>
+                         <button id="exportScheduleExcelBtn" class="bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center gap-2 text-xs no-print hover:bg-emerald-700">Export Excel</button>
+                    </div>
+                    <div class="flex items-center space-x-4 mb-4">
+                         <div>
+                            <label for="scheduleStartDate" class="block text-xs font-medium text-gray-600">Dari Tanggal</label>
+                            <input type="date" id="scheduleStartDate" class="mt-1 p-2 border-gray-300 rounded-md shadow-sm">
+                        </div>
+                         <div>
+                            <label for="scheduleEndDate" class="block text-xs font-medium text-gray-600">Sampai Tanggal</label>
+                            <input type="date" id="scheduleEndDate" class="mt-1 p-2 border-gray-300 rounded-md shadow-sm">
+                        </div>
+                        <div class="self-end">
+                             <button type="button" id="generateScheduleBtn" class="w-full bg-cyan-600 text-white font-bold py-2 px-6 rounded-lg shadow hover:bg-cyan-700">Tampilkan Jadwal</button>
+                        </div>
+                    </div>
+                    <div id="scheduleContainer" class="overflow-auto border rounded-lg">
+                        <table id="scheduleTable" class="min-w-full bg-white text-xs">
+                           <thead></thead>
+                           <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <hr class="my-6">
+                <div class="flex-grow flex flex-col overflow-hidden">
+                    <div class="flex justify-between items-center mb-4">
+                         <h2 class="text-lg font-semibold text-gray-700 border-l-4 border-orange-500 pl-3">Laporan Gaji & Lemburan</h2>
+                         <button id="exportGajiExcelBtn" class="bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center gap-2 text-xs no-print hover:bg-emerald-700">Export Excel</button>
+                    </div>
+                     <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+                        <div><label for="gajiStartDate" class="block text-xs font-medium text-gray-600">Dari Tanggal</label><input type="date" id="gajiStartDate" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm"></div>
+                        <div><label for="gajiEndDate" class="block text-xs font-medium text-gray-600">Sampai Tanggal</label><input type="date" id="gajiEndDate" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm"></div>
+                        <div><label for="gajiFilterNama" class="block text-xs font-medium text-gray-600">Nama Karyawan</label><select id="gajiFilterNama" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm"></select></div>
+                         <div class="self-end"><button id="generateGajiReportBtn" class="w-full bg-teal-600 text-white font-bold py-2 px-6 rounded-lg shadow hover:bg-teal-700">Hitung Gaji</button></div>
+                    </div>
+                    <div class="overflow-y-auto border rounded-lg mb-4">
+                        <table id="gajiReportTable" class="min-w-full bg-white"><thead class="bg-gray-100 sticky top-0"><tr><th class="p-2 border-b text-left text-xs font-semibold text-gray-600">Nama</th><th class="p-2 border-b text-right text-xs font-semibold text-gray-600">Total Jam Kerja</th><th class="p-2 border-b text-right text-xs font-semibold text-gray-600">Gaji Pokok</th><th class="p-2 border-b text-right text-xs font-semibold text-gray-600">Tunjangan</th><th class="p-2 border-b text-right text-xs font-semibold text-gray-600">Total Jam Lembur</th><th class="p-2 border-b text-right text-xs font-semibold text-gray-600">Uang Lembur</th><th class="p-2 border-b text-right text-xs font-semibold text-gray-600">Total Gaji</th></tr></thead><tbody id="gajiTableBody"></tbody></table>
+                    </div>
+                    <form id="lemburanForm" class="flex-shrink-0 grid grid-cols-1 md:grid-cols-4 gap-4 bg-gray-50 p-4 rounded-lg">
+                        <h3 class="md:col-span-4 font-semibold text-gray-700">Input Data Lembur</h3>
+                        <div><label for="lemburanDate" class="block text-xs font-medium text-gray-600">Tanggal</label><input type="date" id="lemburanDate" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm" required></div>
+                        <div><label for="lemburanNama" class="block text-xs font-medium text-gray-600">Nama</label><select id="lemburanNama" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm" required></select></div>
+                        <div><label for="lemburanJam" class="block text-xs font-medium text-gray-600">Jam Lembur</label><input type="number" step="0.5" id="lemburanJam" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm" placeholder="Contoh: 2.5" required></div>
+                        <div class="md:col-span-2"><label for="lemburanAlasan" class="block text-xs font-medium text-gray-600">Alasan Lembur</label><input type="text" id="lemburanAlasan" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm" required></div>
+                        <div class="md:col-span-2 self-end"><button type="submit" class="w-full bg-orange-600 text-white font-bold py-2 px-6 rounded-lg shadow-lg hover:bg-orange-700">Simpan Lembur</button></div>
+                    </form>
+                </div>
+            </div>
+            
+            <!-- === TAB LAPORAN KARYAWAN === -->
+            <div id="karyawanContent" class="hidden bg-white p-4 rounded-xl shadow-lg h-full flex flex-col overflow-y-auto">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold text-gray-700 border-l-4 border-green-500 pl-3">Laporan Karyawan</h2>
+                    <button id="exportKaryawanExcelBtn" class="bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center gap-2 text-xs no-print hover:bg-emerald-700">Export Excel</button>
+                </div>
+                <div class="overflow-y-auto border rounded-lg">
+                    <table id="karyawanReportTable" class="min-w-full bg-white"><thead class="bg-gray-100 sticky top-0"><tr><th class="p-2 border-b text-left text-xs font-semibold text-gray-600">Nama</th><th class="p-2 border-b text-left text-xs font-semibold text-gray-600">Alamat</th><th class="p-2 border-b text-left text-xs font-semibold text-gray-600">Umur</th><th class="p-2 border-b text-left text-xs font-semibold text-gray-600">Status</th><th class="p-2 border-b text-left text-xs font-semibold text-gray-600">Lama Kerja</th><th class="p-2 border-b text-right text-xs font-semibold text-gray-600">Gaji/Jam</th><th class="p-2 border-b text-right text-xs font-semibold text-gray-600">Tunjangan</th></tr></thead><tbody id="karyawanTableBody"></tbody></table>
+                </div>
+            </div>
+
+             <!-- === TAB TARIK DATA PENJUALAN === -->
+            <div id="tarikDataContent" class="hidden bg-white p-4 rounded-xl shadow-lg h-full flex flex-col overflow-y-auto">
+                <div class="flex-shrink-0">
+                    <h2 class="text-lg font-semibold text-gray-700 border-l-4 border-purple-500 pl-3 mb-4">Checklist Penarikan Data</h2>
+                    <div class="mb-4"><label for="pullChecklistDate" class="block text-xs font-medium text-gray-600">Pilih Tanggal</label><input type="date" id="pullChecklistDate" class="mt-1 block w-full md:w-1/3 p-2 border-gray-300 rounded-md shadow-sm text-sm"></div>
+                    <div id="pullChecklistContainer" class="space-y-3"></div>
+                </div>
+                <hr class="my-6">
+                <div class="flex-grow flex flex-col overflow-hidden">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-semibold text-gray-700 border-l-4 border-indigo-500 pl-3">Laporan Penarikan Data</h2>
+                        <button id="exportPullReportExcelBtn" class="bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center gap-2 text-xs no-print hover:bg-emerald-700">Export Excel</button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                        <div><label for="reportStartDate" class="block text-xs font-medium text-gray-600">Dari Tanggal</label><input type="date" id="reportStartDate" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm"></div>
+                        <div><label for="reportEndDate" class="block text-xs font-medium text-gray-600">Sampai Tanggal</label><input type="date" id="reportEndDate" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm"></div>
+                        <div class="self-end"><button id="generatePullReportBtn" class="w-full bg-indigo-600 text-white font-bold py-2 px-6 rounded-lg shadow hover:bg-indigo-700">Tampilkan Laporan</button></div>
+                    </div>
+                    <div id="pullReportContainer" class="overflow-y-auto border rounded-lg p-2 bg-gray-50"><p class="text-center text-gray-500">Pilih rentang tanggal dan klik "Tampilkan Laporan".</p></div>
+                </div>
+            </div>
+
+            <!-- === TAB PERHITUNGAN === -->
+            <div id="perhitunganContent" class="hidden bg-white p-4 rounded-xl shadow-lg h-full flex flex-col overflow-y-auto">
+                <form id="cashierForm">
+                    <section class="mb-4"><h2 class="text-lg font-semibold text-gray-700 border-l-4 border-blue-500 pl-3 mb-3">1. Informasi Umum</h2><div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div><label for="tanggal" class="block text-xs font-medium text-gray-600">Tanggal</label><input type="date" id="tanggal" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm bg-gray-50 text-sm"></div><div><label for="shift" class="block text-xs font-medium text-gray-600">Shift</label><select id="shift" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm"></select></div><div><label for="lokasi" class="block text-xs font-medium text-gray-600">Lokasi</label><select id="lokasi" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm"></select></div><div><label for="posisi" class="block text-xs font-medium text-gray-600">Posisi</label><select id="posisi" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm"></select></div><div class="md:col-span-2"><label for="namaKasir" class="block text-xs font-medium text-gray-600">Nama Karyawan</label><select id="namaKasir" class="mt-1 block w-full p-2 border-gray-300 rounded-md shadow-sm text-sm"></select></div></div></section>
+                    <section class="mb-4"><h2 class="text-lg font-semibold text-gray-700 border-l-4 border-blue-500 pl-3 mb-3">2. Uang Fisik (Tunai)</h2><div class="space-y-2"><div class="grid grid-cols-3 gap-4 font-semibold text-gray-600 px-2 pb-2 border-b text-xs"><div class="col-span-1">Pecahan</div><div class="col-span-1 text-center">Jumlah</div><div class="col-span-1 text-right">Total</div></div><div id="denominationsContainer"></div><div class="grid grid-cols-3 gap-4 pt-2 border-t-2 mt-2"><div class="col-span-2 text-right font-bold text-gray-800">TOTAL FISIK (A)</div><div id="totalUangFisik" class="col-span-1 text-right font-bold text-blue-600">Rp 0</div></div></div></section>
+                    <section class="mb-4"><div class="flex justify-between items-center mb-3"><h2 class="text-lg font-semibold text-gray-700 border-l-4 border-green-500 pl-3">3. Biaya Operasional</h2><button type="button" id="addRowBtn" class="no-print bg-green-500 text-white px-3 py-1 rounded-md shadow hover:bg-green-600 text-xs font-medium">+ Baris</button></div><div class="space-y-2" id="operationalRows"><div class="grid grid-cols-5 gap-4 font-semibold text-gray-600 px-2 pb-2 border-b text-xs"><div class="col-span-3">Keterangan</div><div class="col-span-2 text-right">Jumlah (Rp)</div></div></div><div class="grid grid-cols-5 gap-4 pt-2 border-t-2 mt-2"><div class="col-span-3 text-right font-bold text-gray-800">TOTAL OPS (B)</div><div id="totalOperasional" class="col-span-1 text-right font-bold text-green-600">Rp 0</div></div></section>
+                    <section class="mb-4 bg-blue-50 p-3 rounded-lg"><h2 class="text-lg font-semibold text-gray-700 border-l-4 border-yellow-500 pl-3 mb-3">4. Rekonsiliasi</h2><div class="space-y-2"><div class="flex justify-between items-center text-xs"><span class="text-gray-600">Total Dana (A+B)</span><span id="totalDanaSeharusnya" class="font-bold text-blue-700">Rp 0</span></div><div><label for="totalPenjualanSistem" class="block text-xs font-medium text-gray-700 mb-1">Total Penjualan Sistem (C)</label><input type="number" id="totalPenjualanSistem" class="block w-full border-gray-300 rounded-md shadow-sm p-2 text-md text-right font-semibold" placeholder="Input manual total penjualan..."></div><div class="flex justify-between items-center text-md p-2 bg-white rounded-md shadow-sm border-t-4" id="selisihBox"><span class="font-bold text-gray-800">SELISIH</span><div class="text-right"><span id="selisih" class="font-bold">Rp 0</span><span id="statusSelisih" class="ml-2 px-2 py-0.5 text-xs rounded-full font-semibold"></span></div></div></div></section>
+                    <section><h2 class="text-lg font-semibold text-gray-700 border-l-4 border-gray-500 pl-3 mb-2">5. Keterangan</h2><textarea id="keterangan" rows="2" class="block w-full border-gray-300 rounded-md shadow-sm p-2 text-sm" placeholder="Catatan jika ada selisih..."></textarea></section>
+                    <div class="mt-6 text-center no-print space-x-2"><button type="button" id="saveReportBtn" class="bg-green-600 text-white font-bold py-2 px-6 rounded-lg shadow-lg hover:bg-green-700">Simpan Setoran</button></div>
+                </form>
+            </div>
+
+            <!-- === TAB LAPORAN === -->
+            <div id="laporanContent" class="hidden h-full">
+                <div class="flex flex-col gap-4 h-full">
+                    <div class="bg-white p-4 rounded-xl shadow-lg flex-shrink-0"><h2 class="text-lg font-semibold text-gray-800 mb-2">Karyawan Belum Setor (Tanggal Dipilih)</h2><div id="belumSetorList" class="space-y-2"><p class="text-sm text-gray-500">Memuat data...</p></div></div>
+                    <div class="flex-grow bg-white p-4 rounded-xl shadow-lg flex flex-col overflow-hidden">
+                        <div class="flex justify-between items-center mb-2"><h2 class="text-lg font-semibold text-gray-800">Riwayat Laporan Setoran</h2><div class="no-print space-x-2"><button id="exportSetoranExcelBtn" class="bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center gap-2 text-xs hover:bg-emerald-700">Export Excel</button></div></div>
+                        <div class="space-y-2 mb-2 p-2 bg-gray-50 rounded-lg"><div class="grid grid-cols-2 gap-2"><div><label for="startDate" class="block text-xs font-medium text-gray-600">Dari Tanggal</label><input type="date" id="startDate" class="mt-1 block w-full p-1 border-gray-300 rounded-md shadow-sm text-xs"></div><div><label for="endDate" class="block text-xs font-medium text-gray-600">Sampai Tanggal</label><input type="date" id="endDate" class="mt-1 block w-full p-1 border-gray-300 rounded-md shadow-sm text-xs"></div></div><div class="grid grid-cols-3 gap-2"><div><label for="filterLokasi" class="block text-xs font-medium text-gray-600">Lokasi</label><select id="filterLokasi" class="mt-1 block w-full p-1 border-gray-300 rounded-md shadow-sm text-xs"></select></div><div><label for="filterPosisi" class="block text-xs font-medium text-gray-600">Posisi</label><select id="filterPosisi" class="mt-1 block w-full p-1 border-gray-300 rounded-md shadow-sm text-xs"></select></div><div><label for="filterKasir" class="block text-xs font-medium text-gray-600">Karyawan</label><select id="filterKasir" class="mt-1 block w-full p-1 border-gray-300 rounded-md shadow-sm text-xs"></select></div></div></div>
+                        <div class="overflow-y-auto"><table id="laporanSetoranTable" class="min-w-full bg-white"><thead class="bg-gray-100 sticky top-0"><tr><th class="py-1.5 px-2 border-b text-left text-xs font-semibold text-gray-600">Tgl</th><th class="py-1.5 px-2 border-b text-left text-xs font-semibold text-gray-600">Karyawan</th><th class="py-1.5 px-2 border-b text-left text-xs font-semibold text-gray-600">Lokasi</th><th class="py-1.5 px-2 border-b text-right text-xs font-semibold text-gray-600">Selisih</th><th class="py-1.5 px-2 border-b text-center text-xs font-semibold text-gray-600">Aksi</th></tr></thead><tbody id="laporanTableBody"></tbody></table></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="fixed inset-0 z-50 modal-overlay items-center justify-center hidden"><div class="bg-white rounded-lg shadow-xl w-full max-w-4xl m-8"><div class="p-4 border-b flex justify-between items-center"><h2 class="text-xl font-bold">Kelola Data Master</h2><button id="closeSettingsBtn" class="text-gray-500 hover:text-gray-800 font-bold text-2xl">&times;</button></div><div id="settingsGrid" class="p-4 grid grid-cols-1 md:grid-cols-5 gap-4"></div></div></div>
+    
+    <div id="loader" class="fixed inset-0 z-50 loader-overlay items-center justify-center hidden"><div class="bg-white p-5 rounded-lg flex items-center space-x-3"><svg class="animate-spin h-5 w-5 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg><span class="font-semibold">Memproses...</span></div></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwSzp7wC3sKLNUTPJ2eWf3x-FLFVTNnFK80dECxenvw4noHESlFqQvnzLx5G4wDMPUfkg/exec';
+            
+            // --- CONSTANTS & UTILITIES ---
+            const DATA_KEYS = {
+                cashiers: 'cashiers', positions: 'positions', locations: 'locations', shifts: 'shifts',
+                absences: 'absences', pullStatus: 'pullStatus', reports: 'reports', lemburan: 'lemburan',
+                schedules: 'schedules', schedule_meta: 'schedule_meta'
+            };
+            const denominations = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100];
+            const formatRupiah = (number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(number || 0);
+
+            // --- STATE MANAGEMENT ---
+            let allReports = [], allAbsences = [], allPullStatuses = [], allLemburan = [], allSchedules = {}, currentFilteredReports = [];
+            let masterData = { cashiers: [], positions: [], locations: [], shifts: [], schedule_meta: [] };
+
+            const loader = document.getElementById('loader');
+            const showLoader = () => loader.style.display = 'flex';
+            const hideLoader = () => loader.style.display = 'none';
+            
+            // --- SERVER COMMUNICATION ---
+            async function postData(action, payload) {
+                if (SCRIPT_URL.includes('MASUKKAN_URL')) {
+                    alert('Kesalahan: URL Apps Script belum dimasukkan. Harap ikuti Langkah 4 di panduan.');
+                    return null;
+                }
+                showLoader();
+                try {
+                    const response = await fetch(SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'cors',
+                        body: JSON.stringify({ action, payload })
+                    });
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    const result = await response.json();
+                    if (result.status !== 'success') throw new Error(result.message);
+                    return result.data;
+                } catch (error) {
+                    console.error('Error posting data:', error);
+                    alert(`Terjadi kesalahan saat berkomunikasi dengan server: ${error.message}`);
+                    return null;
+                } finally {
+                    hideLoader();
+                }
+            }
+            
+            async function loadAllDataFromServer() {
+                if (SCRIPT_URL.includes('MASUKKAN_URL')) return;
+                showLoader();
+                try {
+                    const response = await fetch(`${SCRIPT_URL}?action=loadAll`);
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    const data = await response.json();
+                    
+                    masterData = data.masterData || { cashiers: [], positions: [], locations: [], shifts: [], schedule_meta: [] };
+                    allReports = data.reports || [];
+                    allAbsences = data.absences || [];
+                    allPullStatuses = data.pullStatus || [];
+                    allSchedules = data.schedules || {};
+                    allLemburan = data.lemburan || [];
+                } catch (error) {
+                    console.error('Error loading data:', error);
+                    alert('Gagal memuat data awal dari Google Sheet. Pastikan URL benar dan sudah di-deploy.');
+                } finally {
+                    hideLoader();
+                }
+            }
+
+            // --- UI SETUP & HELPERS ---
+            function populateDenominations() {
+                const container = document.getElementById('denominationsContainer'); container.innerHTML = '';
+                denominations.forEach(value => {
+                    const div = document.createElement('div');
+                    div.className = 'grid grid-cols-3 gap-4 items-center px-2';
+                    div.innerHTML = `<label class="col-span-1 text-gray-700 text-xs">Rp ${value.toLocaleString('id-ID')}</label><div class="col-span-1"><input type="number" data-value="${value}" class="denomination-input w-full border-gray-300 rounded-md shadow-sm p-1 text-center text-sm" placeholder="0"></div><div id="total_pecahan_${value}" class="col-span-1 text-right text-gray-800 text-xs">Rp 0</div>`;
+                    container.appendChild(div);
+                });
+            }
+            function createOperationalRow() {
+                const row = document.createElement('div');
+                row.className = 'grid grid-cols-5 gap-4 items-center operational-row';
+                row.innerHTML = `<div class="col-span-3"><input type="text" class="operational-desc w-full border-gray-300 rounded-md shadow-sm p-1 text-sm" placeholder="Keterangan"></div><div class="col-span-2 flex items-center gap-2"><input type="number" class="operational-amount w-full border-gray-300 rounded-md shadow-sm p-1 text-right text-sm" placeholder="0"><button type="button" class="remove-row-btn no-print text-red-500 hover:text-red-700 font-bold">&times;</button></div>`;
+                document.getElementById('operationalRows').appendChild(row);
+                row.querySelector('.operational-amount').addEventListener('input', calculateAll);
+                row.querySelector('.remove-row-btn').addEventListener('click', function() { this.closest('.operational-row').remove(); calculateAll(); });
+            }
+            function setDefaultDate() {
+                const today = new Date(), yyyy = today.getFullYear(), mm = String(today.getMonth() + 1).padStart(2, '0'), dd = String(today.getDate()).padStart(2, '0');
+                const todayStr = `${yyyy}-${mm}-${dd}`;
+                document.getElementById('tanggal').value = todayStr;
+                document.getElementById('pullChecklistDate').value = todayStr;
+                document.getElementById('lemburanDate').value = todayStr;
+                document.getElementById('scheduleStartDate').value = todayStr;
+            }
+
+            // --- TAB LOGIC ---
+            const tabs = {
+                jadwalGaji: { btn: document.getElementById('tabJadwalGajiBtn'), content: document.getElementById('jadwalGajiContent') },
+                karyawan: { btn: document.getElementById('tabKaryawanBtn'), content: document.getElementById('karyawanContent') },
+                tarikData: { btn: document.getElementById('tabTarikDataBtn'), content: document.getElementById('tarikDataContent') },
+                perhitungan: { btn: document.getElementById('tabPerhitunganBtn'), content: document.getElementById('perhitunganContent') },
+                laporan: { btn: document.getElementById('tabLaporanBtn'), content: document.getElementById('laporanContent') },
+            };
+            function switchTab(activeTabKey) {
+                Object.keys(tabs).forEach(key => {
+                    const isActive = key === activeTabKey;
+                    if(tabs[key].content) tabs[key].content.classList.toggle('hidden', !isActive);
+                    if(tabs[key].btn) tabs[key].btn.classList.toggle('active', isActive);
+                });
+                if(activeTabKey === 'karyawan') displayKaryawanReport();
+            }
+            Object.keys(tabs).forEach(key => { if(tabs[key].btn) tabs[key].btn.addEventListener('click', () => switchTab(key)) });
+
+            // --- CORE CALCULATION LOGIC ---
+            let totalFisik = 0, totalOperasional = 0;
+            function calculateAll() {
+                totalFisik = 0;
+                document.querySelectorAll('.denomination-input').forEach(input => {
+                    const value = parseInt(input.dataset.value), count = parseInt(input.value) || 0;
+                    totalFisik += value * count; document.getElementById(`total_pecahan_${value}`).textContent = formatRupiah(value * count);
+                });
+                document.getElementById('totalUangFisik').textContent = formatRupiah(totalFisik);
+                totalOperasional = 0;
+                document.querySelectorAll('.operational-amount').forEach(input => { totalOperasional += parseInt(input.value) || 0; });
+                document.getElementById('totalOperasional').textContent = formatRupiah(totalOperasional);
+                const danaSeharusnya = totalFisik + totalOperasional;
+                document.getElementById('totalDanaSeharusnya').textContent = formatRupiah(danaSeharusnya);
+                const penjualanSistem = parseInt(document.getElementById('totalPenjualanSistem').value) || 0;
+                const selisih = danaSeharusnya - penjualanSistem;
+                const statusEl = document.getElementById('statusSelisih'), selisihBox = document.getElementById('selisihBox');
+                document.getElementById('selisih').textContent = formatRupiah(selisih);
+                selisihBox.className = "flex justify-between items-center text-md p-2 bg-white rounded-md shadow-sm border-t-4";
+                if (selisih === 0) { statusEl.textContent = 'SESUAI'; statusEl.className = 'ml-2 px-2 py-0.5 text-xs rounded-full font-semibold bg-green-100 text-green-800'; selisihBox.classList.add('border-green-500'); } 
+                else if (selisih < 0) { statusEl.textContent = 'KURANG'; statusEl.className = 'ml-2 px-2 py-0.5 text-xs rounded-full font-semibold bg-red-100 text-red-800'; selisihBox.classList.add('border-red-500'); } 
+                else { statusEl.textContent = 'LEBIH'; statusEl.className = 'ml-2 px-2 py-0.5 text-xs rounded-full font-semibold bg-yellow-100 text-yellow-800'; selisihBox.classList.add('border-yellow-500'); }
+            }
+            document.getElementById('cashierForm').addEventListener('input', calculateAll);
+
+            // --- SCHEDULE & GAJI LOGIC ---
+            function generateScheduleTable() {
+                const startDateValue = document.getElementById('scheduleStartDate').value;
+                const endDateValue = document.getElementById('scheduleEndDate').value;
+
+                if (!startDateValue || !endDateValue) {
+                    document.querySelector('#scheduleTable tbody').innerHTML = `<tr><td class="p-4 text-gray-500 text-center" colspan="32">Pilih periode tanggal dan klik "Tampilkan Jadwal".</td></tr>`;
+                    return;
+                }
+
+                const startDate = new Date(startDateValue + 'T00:00:00');
+                const endDate = new Date(endDateValue + 'T00:00:00'); 
+
+                const tableHead = document.querySelector('#scheduleTable thead');
+                const tableBody = document.querySelector('#scheduleTable tbody');
+
+                let headHTML = '<tr><th>Nama Karyawan</th>';
+                let dates = [];
+                let currentDate = new Date(startDate);
+                while(currentDate <= endDate) {
+                    dates.push(new Date(currentDate));
+                    const day = currentDate.getDate();
+                    const isSunday = currentDate.getDay() === 0;
+                    headHTML += `<th class="${isSunday ? 'sunday-col' : ''}">${day}</th>`;
+                    currentDate.setDate(currentDate.getDate() + 1);
+                }
+                headHTML += '</tr>';
+                tableHead.innerHTML = headHTML;
+
+                let scheduleOptionsHTML = '<option value=""></option>';
+                (masterData.schedule_meta || []).forEach(meta => {
+                    scheduleOptionsHTML += `<option value="${meta.nama}">${meta.nama}</option>`;
+                });
+                
+                let bodyHTML = '';
+                (masterData.cashiers || []).forEach(karyawan => {
+                    bodyHTML += `<tr><td>${karyawan.nama}</td>`;
+                    dates.forEach(date => {
+                         const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+                        const scheduleKey = `${dateStr}-${karyawan.nama}`;
+                        const isSunday = date.getDay() === 0;
+                        bodyHTML += `<td class="${isSunday ? 'sunday-col' : ''}"><select class="schedule-select" data-key="${scheduleKey}">${scheduleOptionsHTML}</select></td>`;
+                    });
+                    bodyHTML += '</tr>';
+                });
+                tableBody.innerHTML = bodyHTML;
+                
+                tableBody.querySelectorAll('.schedule-select').forEach(select => {
+                    const key = select.dataset.key;
+                    if(allSchedules[key]) {
+                        select.value = allSchedules[key];
+                    }
+                    select.addEventListener('change', async (e) => {
+                        const value = e.target.value.trim();
+                        const scheduleKey = e.target.dataset.key;
+                        await postData('saveSchedules', {[scheduleKey]: value});
+                        allSchedules[scheduleKey] = value;
+                         if (!value) delete allSchedules[scheduleKey];
+                    });
+                });
+            }
+             function generateGajiReport() {
+                const startDate = document.getElementById('gajiStartDate').value;
+                const endDate = document.getElementById('gajiEndDate').value;
+                const filterNama = document.getElementById('gajiFilterNama').value;
+                
+                if (!startDate || !endDate) { alert('Silakan pilih rentang tanggal laporan gaji.'); return; }
+
+                let filteredKaryawan = masterData.cashiers || [];
+                if (filterNama) {
+                    filteredKaryawan = filteredKaryawan.filter(k => k.nama === filterNama);
+                }
+                
+                const tableBody = document.getElementById('gajiTableBody');
+                tableBody.innerHTML = '';
+                if (filteredKaryawan.length === 0) {
+                    tableBody.innerHTML = `<tr><td colspan="7" class="text-center p-4 text-gray-500">Tidak ada karyawan untuk dilaporkan. Daftarkan karyawan di Kelola Data.</td></tr>`;
+                    return;
+                }
+
+                const reportData = filteredKaryawan.map(karyawan => {
+                    let totalJamKerja = 0;
+                    let currentDate = new Date(startDate + 'T00:00:00');
+                    const finalDate = new Date(endDate + 'T00:00:00');
+
+                    while(currentDate <= finalDate) {
+                        const dateStr = currentDate.toISOString().slice(0, 10);
+                        const scheduleKey = `${dateStr}-${karyawan.nama}`;
+                        const shiftNama = allSchedules[scheduleKey];
+                        if (shiftNama) {
+                            const shiftMeta = (masterData.schedule_meta || []).find(m => m.nama === shiftNama);
+                            if (shiftMeta) {
+                                totalJamKerja += parseFloat(shiftMeta.jam) || 0;
+                            }
+                        }
+                        currentDate.setDate(currentDate.getDate() + 1);
+                    }
+                    
+                    const gajiPokok = totalJamKerja * (parseFloat(karyawan.gaji) || 0);
+                    const tunjangan = parseFloat(karyawan.tunjangan) || 0;
+
+                    const lemburanKaryawan = allLemburan.filter(l => l.nama === karyawan.nama && l.tanggal >= startDate && l.tanggal <= endDate);
+                    const totalJamLembur = lemburanKaryawan.reduce((sum, l) => sum + (parseFloat(l.jamLembur) || 0), 0);
+                    const uangLembur = totalJamLembur * (parseFloat(karyawan.gaji) || 0);
+                    
+                    return {
+                        nama: karyawan.nama,
+                        totalJamKerja: totalJamKerja.toFixed(1),
+                        gajiPokok: gajiPokok,
+                        tunjangan: tunjangan,
+                        totalJamLembur: totalJamLembur.toFixed(1),
+                        uangLembur: uangLembur,
+                        totalGaji: gajiPokok + uangLembur + tunjangan
+                    };
+                });
+                
+                reportData.forEach(data => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td class="p-2 border-b text-left font-semibold">${data.nama}</td>
+                        <td class="p-2 border-b text-right">${data.totalJamKerja}</td>
+                        <td class="p-2 border-b text-right">${formatRupiah(data.gajiPokok)}</td>
+                        <td class="p-2 border-b text-right">${formatRupiah(data.tunjangan)}</td>
+                        <td class="p-2 border-b text-right">${data.totalJamLembur}</td>
+                        <td class="p-2 border-b text-right">${formatRupiah(data.uangLembur)}</td>
+                        <td class="p-2 border-b text-right font-bold text-teal-600">${formatRupiah(data.totalGaji)}</td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+            }
+             function displayKaryawanReport() {
+                const tableBody = document.getElementById('karyawanTableBody');
+                tableBody.innerHTML = '';
+                const karyawanList = masterData.cashiers || [];
+                if (karyawanList.length === 0) {
+                    tableBody.innerHTML = `<tr><td colspan="7" class="text-center p-4 text-gray-500">Tidak ada data karyawan.</td></tr>`;
+                    return;
+                }
+                
+                karyawanList.forEach(k => {
+                    const row = document.createElement('tr');
+                    const lamaKerja = k.tanggalMasuk ? calculateLamaKerja(k.tanggalMasuk) : '-';
+                    const umur = k.tanggalLahir ? calculateUmur(k.tanggalLahir) : '-';
+                    row.innerHTML = `
+                        <td class="p-2 border-b">${k.nama || '-'}</td>
+                        <td class="p-2 border-b text-xs">${k.alamat || '-'}</td>
+                        <td class="p-2 border-b">${umur}</td>
+                        <td class="p-2 border-b">${k.statusKerja || '-'}</td>
+                        <td class="p-2 border-b">${lamaKerja}</td>
+                        <td class="p-2 border-b text-right">${formatRupiah(k.gaji)}</td>
+                        <td class="p-2 border-b text-right">${formatRupiah(k.tunjangan)}</td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+            }
+
+            function calculateLamaKerja(startDateString) {
+                if (!startDateString) return '';
+                let startDate = new Date(startDateString);
+                let endDate = new Date();
+                
+                let years = endDate.getFullYear() - startDate.getFullYear();
+                let months = endDate.getMonth() - startDate.getMonth();
+                
+                if (endDate.getDate() < startDate.getDate()) {
+                    months--;
+                }
+                if (months < 0) {
+                    years--;
+                    months += 12;
+                }
+
+                let result = [];
+                if (years > 0) result.push(`${years} tahun`);
+                if (months > 0) result.push(`${months} bulan`);
+                
+                return result.join(', ') || 'Kurang dari sebulan';
+            }
+            
+            function calculateUmur(birthDateString) {
+                if (!birthDateString) return '';
+                const birthDate = new Date(birthDateString);
+                const today = new Date();
+                let age = today.getFullYear() - birthDate.getFullYear();
+                const m = today.getMonth() - birthDate.getMonth();
+                if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+                    age--;
+                }
+                return age;
+            }
+
+
+            // --- PULL DATA CHECKLIST LOGIC ---
+            function displayPullChecklist() {
+                const container = document.getElementById('pullChecklistContainer'), selectedDate = document.getElementById('pullChecklistDate').value, allPositions = masterData.positions || [];
+                container.innerHTML = '';
+                if (allPositions.length === 0) { container.innerHTML = `<p class="text-center text-gray-500">Daftarkan 'Posisi' terlebih dahulu di 'Kelola Data'.</p>`; return; }
+                allPositions.forEach(posisi => {
+                    const statusRecord = allPullStatuses.find(s => s.tanggal === selectedDate && s.posisi === posisi);
+                    const status = statusRecord ? statusRecord.status : 'pending';
+                    const div = document.createElement('div');
+                    div.className = 'flex justify-between items-center bg-gray-50 p-3 rounded-lg';
+                    div.innerHTML = `<span class="font-medium text-gray-800 ${status === 'off' ? 'line-through text-gray-400' : ''}">${posisi}</span><div class="flex items-center space-x-4"><label class="flex items-center space-x-2 cursor-pointer"><input type="checkbox" data-posisi="${posisi}" class="pull-checkbox h-5 w-5 rounded text-blue-600 focus:ring-blue-500" ${status === 'pulled' ? 'checked' : ''} ${status === 'off' ? 'disabled' : ''}><span class="text-gray-700">Sudah Ditarik</span></label><button data-posisi="${posisi}" class="toggle-off-btn text-xs font-semibold py-1 px-3 rounded-full ${status === 'off' ? 'bg-yellow-500 text-white' : 'bg-gray-200 text-gray-700'}">${status === 'off' ? 'Batal OFF' : 'Tandai OFF'}</button></div>`;
+                    container.appendChild(div);
+                });
+                container.querySelectorAll('.pull-checkbox').forEach(cb => cb.addEventListener('change', updatePullStatus));
+                container.querySelectorAll('.toggle-off-btn').forEach(btn => btn.addEventListener('click', updatePullStatus));
+            }
+            async function updatePullStatus(e) {
+                const selectedDate = document.getElementById('pullChecklistDate').value, posisi = e.target.dataset.posisi, isCheckbox = e.target.type === 'checkbox';
+                const existingRecordIndex = allPullStatuses.findIndex(s => s.tanggal === selectedDate && s.posisi === posisi);
+                let newStatus = 'pending';
+                if (isCheckbox) { if (e.target.checked) newStatus = 'pulled'; } 
+                else { if (!e.target.textContent.includes('Batal')) newStatus = 'off'; }
+                
+                const payload = { id: `${selectedDate}-${posisi}`, tanggal: selectedDate, posisi: posisi, status: newStatus };
+                const result = await postData('savePullStatus', payload);
+                if(result){
+                    if (existingRecordIndex > -1) allPullStatuses.splice(existingRecordIndex, 1);
+                    if (newStatus !== 'pending') allPullStatuses.push(result);
+                    displayPullChecklist();
+                }
+            }
+            function generatePullReport() {
+                const startDate = document.getElementById('reportStartDate').value, endDate = document.getElementById('reportEndDate').value, container = document.getElementById('pullReportContainer');
+                if (!startDate || !endDate) { container.innerHTML = `<p class="text-center text-red-500">Silakan pilih rentang tanggal terlebih dahulu.</p>`; return; }
+                container.innerHTML = '';
+                const allPositions = masterData.positions || [];
+                let currentDate = new Date(startDate + 'T00:00:00'), finalDate = new Date(endDate + 'T00:00:00');
+                while (currentDate <= finalDate) {
+                    const dateStr = currentDate.toISOString().slice(0, 10);
+                    const dateHeader = document.createElement('h4');
+                    dateHeader.className = "font-bold text-gray-800 mt-4 mb-2";
+                    dateHeader.textContent = new Intl.DateTimeFormat('id-ID', { dateStyle: 'full' }).format(currentDate);
+                    container.appendChild(dateHeader);
+                    const ul = document.createElement('ul'); ul.className = 'space-y-1 list-disc list-inside';
+                    allPositions.forEach(posisi => {
+                        const statusRecord = allPullStatuses.find(s => s.tanggal === dateStr && s.posisi === posisi);
+                        const status = statusRecord ? statusRecord.status : 'pending';
+                        const li = document.createElement('li');
+                        let statusText, statusClass;
+                        if (status === 'pulled') { statusText = 'Sudah Ditarik'; statusClass = 'text-green-600 font-semibold'; } 
+                        else if (status === 'off') { statusText = 'OFF'; statusClass = 'text-gray-500 italic'; } 
+                        else { statusText = 'Belum Ditarik'; statusClass = 'text-red-600 font-bold'; }
+                        li.innerHTML = `${posisi}: <span class="${statusClass}">${statusText}</span>`;
+                        ul.appendChild(li);
+                    });
+                    if (allPositions.length === 0) { const li = document.createElement('li'); li.className = "text-gray-500"; li.textContent = "Tidak ada data posisi terdaftar."; ul.appendChild(li); }
+                    container.appendChild(ul);
+                    currentDate.setDate(currentDate.getDate() + 1);
+                }
+            }
+            
+            // --- LEMBURAN LOGIC (Part of Jadwal & Gaji) ---
+            async function saveLembur(e) {
+                e.preventDefault();
+                const form = document.getElementById('lemburanForm');
+                const payload = { id: Date.now(), tanggal: form.querySelector('#lemburanDate').value, nama: form.querySelector('#lemburanNama').value, jamLembur: parseFloat(form.querySelector('#lemburanJam').value) || 0, alasan: form.querySelector('#lemburanAlasan').value.trim() };
+                if (!payload.nama || payload.jamLembur <= 0 || !payload.alasan) { alert('Nama, jam lembur, dan alasan wajib diisi.'); return; }
+                const result = await postData('saveLembur', payload);
+                if (result) {
+                    allLemburan.push(result);
+                    alert('Data lemburan berhasil disimpan.');
+                    form.reset();
+                    setDefaultDate();
+                }
+            }
+            
+            // --- REPORTING LOGIC ---
+            async function saveReport() {
+                const form = document.getElementById('cashierForm');
+                const selisih = (totalFisik + totalOperasional) - (parseInt(form.querySelector('#totalPenjualanSistem').value) || 0);
+                const newReport = { id: Date.now(), tanggal: form.querySelector('#tanggal').value, shift: form.querySelector('#shift').value, lokasi: form.querySelector('#lokasi').value, posisi: form.querySelector('#posisi').value, namaKasir: form.querySelector('#namaKasir').value, totalUangFisik: totalFisik, totalOperasional: totalOperasional, totalPenjualanSistem: parseInt(form.querySelector('#totalPenjualanSistem').value) || 0, selisih, keterangan: form.querySelector('#keterangan').value };
+                if (!newReport.namaKasir || !newReport.lokasi || !newReport.posisi || !newReport.shift) { alert('Shift, Lokasi, Posisi, dan Nama Karyawan wajib diisi.'); return; }
+                const result = await postData('saveReport', newReport);
+                if (result) {
+                    allReports.push(result);
+                    alert('Laporan berhasil disimpan!');
+                    form.reset(); resetFormState(); switchTab('laporan');
+                }
+            }
+            async function deleteReport(id) {
+                if (!confirm('Hapus laporan ini?')) return;
+                const result = await postData('deleteReport', {id});
+                if(result && result.success) {
+                    allReports = allReports.filter(report => report.id != id);
+                    searchReports();
+                }
+            }
+            function displayReports(reportsToDisplay) {
+                const tableBody = document.getElementById('laporanTableBody'); tableBody.innerHTML = '';
+                if (reportsToDisplay.length === 0) { tableBody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-gray-500 text-xs">Tidak ada laporan sesuai filter.</td></tr>`; } 
+                else {
+                    reportsToDisplay.sort((a, b) => b.id - a.id).forEach(report => {
+                        const row = document.createElement('tr');
+                        const selisihClass = report.selisih < 0 ? 'text-red-600' : (report.selisih > 0 ? 'text-yellow-600' : 'text-green-600');
+                        row.innerHTML = `<td class="py-1.5 px-2 border-b">${report.tanggal}</td><td class="py-1.5 px-2 border-b">${report.namaKasir}</td><td class="py-1.5 px-2 border-b">${report.lokasi}</td><td class="py-1.5 px-2 border-b text-right font-semibold ${selisihClass}">${formatRupiah(report.selisih)}</td><td class="py-1.5 px-2 border-b text-center"><button class="delete-btn text-red-500 hover:text-red-700 text-xs" data-id="${report.id}">Hapus</button></td>`;
+                        tableBody.appendChild(row);
+                    });
+                }
+                document.querySelectorAll('.delete-btn').forEach(btn => btn.addEventListener('click', function() { deleteReport(this.dataset.id) }));
+            }
+            function searchReports() {
+                const startDate = document.getElementById('startDate').value, endDate = document.getElementById('endDate').value;
+                const filterLokasi = document.getElementById('filterLokasi').value, filterPosisi = document.getElementById('filterPosisi').value, filterKasir = document.getElementById('filterKasir').value;
+                currentFilteredReports = (allReports || []).filter(r => (!startDate || r.tanggal >= startDate) && (!endDate || r.tanggal <= endDate) && (!filterLokasi || r.lokasi === filterLokasi) && (!filterPosisi || r.posisi === filterPosisi) && (!filterKasir || r.namaKasir === filterKasir) );
+                displayReports(currentFilteredReports);
+                updateBelumSetorList();
+            }
+            function updateBelumSetorList() {
+                const DAFTAR_KASIR = (masterData.cashiers || []).map(c => c.nama), container = document.getElementById('belumSetorList'), tanggalDipilih = document.getElementById('tanggal').value;
+                const laporanHariIni = allReports.filter(r => r.tanggal === tanggalDipilih);
+                const absensiHariIni = allAbsences.filter(a => a.tanggal === tanggalDipilih);
+                const kasirSudahSetor = laporanHariIni.map(r => r.namaKasir), kasirAbsen = absensiHariIni.map(a => a.namaKasir);
+                container.innerHTML = '';
+                DAFTAR_KASIR.forEach(kasir => {
+                    if (kasirSudahSetor.includes(kasir)) {} 
+                    else if (kasirAbsen.includes(kasir)) {
+                        const div = document.createElement('div');
+                        div.className = 'flex justify-between items-center bg-gray-100 p-2 rounded-md';
+                        div.innerHTML = `<span class="text-gray-500 italic">${kasir} (Ijin)</span><button data-kasir="${kasir}" class="cancel-absence-btn text-xs text-blue-500 hover:underline">Batal</button>`;
+                        container.appendChild(div);
+                    } else {
+                        const div = document.createElement('div');
+                        div.className = 'flex justify-between items-center bg-red-50 p-2 rounded-md';
+                        div.innerHTML = `<span class="text-red-700 font-medium">${kasir}</span><button data-kasir="${kasir}" class="mark-absence-btn text-xs bg-gray-200 px-2 py-1 rounded hover:bg-gray-300">Tandai Ijin</button>`;
+                        container.appendChild(div);
+                    }
+                });
+                if (container.innerHTML === '') { container.innerHTML = '<p class="text-sm text-gray-500">Semua karyawan sudah terdata untuk tanggal ini.</p>'; }
+                document.querySelectorAll('.mark-absence-btn').forEach(btn => btn.addEventListener('click', markAbsence));
+                document.querySelectorAll('.cancel-absence-btn').forEach(btn => btn.addEventListener('click', cancelAbsence));
+            }
+            async function markAbsence(e) {
+                const namaKasir = e.target.dataset.kasir, tanggal = document.getElementById('tanggal').value;
+                const result = await postData('saveAbsence', { id: Date.now(), tanggal, namaKasir });
+                if(result) {
+                    allAbsences.push(result);
+                    updateBelumSetorList();
+                }
+            }
+            async function cancelAbsence(e) {
+                const namaKasir = e.target.dataset.kasir, tanggal = document.getElementById('tanggal').value;
+                const result = await postData('deleteAbsence', { tanggal, namaKasir });
+                if(result && result.success) {
+                    const index = allAbsences.findIndex(a => a.tanggal === tanggal && a.namaKasir === namaKasir);
+                    if (index > -1) allAbsences.splice(index, 1);
+                    updateBelumSetorList();
+                }
+            }
+            function resetFormState() {
+                const opRowsContainer = document.getElementById('operationalRows');
+                while (opRowsContainer.children.length > 1) { opRowsContainer.removeChild(opRowsContainer.lastChild); }
+                setDefaultDate();
+                populateAllDropdowns();
+                calculateAll();
+                searchReports();
+            }
+
+            // --- SETTINGS MODAL & MASTER DATA ---
+            const settingsModal = document.getElementById('settingsModal');
+            function createManagedDataSection(config) {
+                const { key, title, fields } = config;
+                const div = document.createElement('div');
+                let formHTML = '';
+                fields.forEach(f => {
+                    formHTML += `<input type="${f.type}" name="${f.name}" class="w-full border p-1 rounded-md text-sm mb-2" placeholder="${f.placeholder}" ${f.step ? `step="${f.step}"` : ''}>`;
+                });
+
+                div.innerHTML = `<h3 class="font-semibold mb-2">${title}</h3><input type="search" data-key="${key}" class="w-full border p-1 rounded-md text-sm mb-2" placeholder="Cari..."><form data-key="${key}" class="mb-2">${formHTML}<button type="submit" class="w-full bg-blue-500 text-white px-2 py-1 rounded-md text-xs">Tambah</button></form><ul class="space-y-1 text-sm h-48 overflow-y-auto border p-2 rounded-md"></ul>`;
+                settingsModal.querySelector('#settingsGrid').appendChild(div);
+                const form = div.querySelector('form'), searchInput = div.querySelector('input[type="search"]'), listEl = div.querySelector('ul');
+                form.addEventListener('submit', (e) => { e.preventDefault(); addItem(key, form, listEl); });
+                searchInput.addEventListener('input', () => renderManagedList(key, listEl, searchInput.value));
+            }
+
+            function renderAllManagedLists() {
+                 Object.keys(masterData).forEach(key => {
+                    const listEl = settingsModal.querySelector(`[data-key="${key}"] ~ ul`);
+                    if (listEl) renderManagedList(key, listEl);
+                });
+            }
+
+            function renderManagedList(key, listEl, searchTerm = '') {
+                let list = masterData[key] || [];
+                if (searchTerm && list.length > 0) { 
+                    list = list.filter(item => (item.nama || item).toLowerCase().includes(searchTerm.toLowerCase())); 
+                }
+                listEl.innerHTML = '';
+                list.forEach(item => {
+                    const li = document.createElement('li');
+                    li.className = 'flex justify-between items-center bg-gray-50 p-1 rounded';
+                    let textContent = '';
+                    if (key === 'cashiers') {
+                        textContent = `${item.nama} (${formatRupiah(item.gaji)}/jam, Tunj: ${formatRupiah(item.tunjangan)})`;
+                    } else if (key === 'schedule_meta') {
+                        textContent = `${item.nama} (${item.jam} jam)`;
+                    } else {
+                        textContent = item;
+                    }
+                    li.innerHTML = `<span class="flex-grow text-xs">${textContent}</span><button class="edit-btn text-blue-500 hover:text-blue-700 text-xs px-1">Edit</button><button class="delete-btn text-red-500 hover:text-red-700 font-bold px-2">×</button>`;
+                    listEl.appendChild(li);
+                    const id = typeof item === 'object' ? item.id : item;
+                    li.querySelector('.delete-btn').addEventListener('click', () => deleteItem(key, id, listEl));
+                    li.querySelector('.edit-btn').addEventListener('click', (e) => editItem(e, key, id, listEl));
+                });
+            }
+            async function saveMasterData(key, newList) {
+                const result = await postData('saveMasterData', { key, list: newList });
+                if(result){
+                    masterData[key] = result;
+                    populateAllDropdowns();
+                    if (key === 'cashiers' || key === 'schedule_meta') { generateScheduleTable(); }
+                    if (key === 'cashiers') { displayKaryawanReport(); }
+                }
+            }
+            async function addItem(key, form, listEl) {
+                const list = [...(masterData[key] || [])];
+                let newItem;
+                if (key === 'cashiers') {
+                    newItem = { id: Date.now(), nama: form.querySelector('[name="nama"]').value.trim(), gaji: parseFloat(form.querySelector('[name="gaji"]').value) || 0, tunjangan: parseFloat(form.querySelector('[name="tunjangan"]').value) || 0, tanggalMasuk: form.querySelector('[name="tanggalMasuk"]').value, statusKerja: form.querySelector('[name="statusKerja"]').value.trim(), posisi: form.querySelector('[name="posisi"]').value, lokasi: form.querySelector('[name="lokasi"]').value, alamat: form.querySelector('[name="alamat"]').value, tanggalLahir: form.querySelector('[name="tanggalLahir"]').value };
+                    if (!newItem.nama || newItem.gaji <= 0) { alert('Nama dan Gaji per Jam valid wajib diisi.'); return; }
+                } else if (key === 'schedule_meta') {
+                    newItem = { id: Date.now(), nama: form.querySelector('[name="nama"]').value.trim(), jam: parseFloat(form.querySelector('[name="jam"]').value) || 0 };
+                     if (!newItem.nama) { alert('Nama Jadwal wajib diisi.'); return; }
+                } else {
+                    newItem = form.querySelector('[name="nama"]').value.trim();
+                    if(!newItem) { alert('Nama wajib diisi.'); return; }
+                }
+
+                const checkName = (typeof newItem === 'object' ? newItem.nama : newItem).toLowerCase();
+                if (!list.find(i => (i.nama || i).toLowerCase() === checkName)) {
+                   list.push(newItem);
+                   await saveMasterData(key, list);
+                   renderManagedList(key, listEl); form.reset();
+                } else { alert('Item dengan nama tersebut sudah ada.'); }
+            }
+            async function deleteItem(key, id, listEl) {
+                const itemToDelete = (masterData[key] || []).find(i => (i.id || i) === id);
+                if (!confirm(`Hapus "${itemToDelete.nama || itemToDelete}"?`)) return;
+                let list = (masterData[key] || []).filter(i => (i.id || i) !== id);
+                await saveMasterData(key, list);
+                renderManagedList(key, listEl);
+            }
+            function editItem(e, key, id, listEl) {
+                const li = e.target.closest('li');
+                const oldItem = masterData[key].find(i => (i.id || i) === id);
+                let editHTML = '';
+                if (key === 'cashiers') {
+                    editHTML = `
+                        <input type="text" name="nama" class="w-full border p-0.5 rounded-md text-sm mb-1" value="${oldItem.nama}">
+                        <input type="text" name="alamat" class="w-full border p-0.5 rounded-md text-sm mb-1" value="${oldItem.alamat || ''}" placeholder="Alamat">
+                        <input type="date" name="tanggalLahir" class="w-full border p-0.5 rounded-md text-sm mb-1" value="${oldItem.tanggalLahir || ''}">
+                        <input type="text" name="posisi" class="w-full border p-0.5 rounded-md text-sm mb-1" value="${oldItem.posisi || ''}" placeholder="Posisi">
+                        <input type="text" name="lokasi" class="w-full border p-0.5 rounded-md text-sm mb-1" value="${oldItem.lokasi || ''}" placeholder="Lokasi">
+                        <input type="date" name="tanggalMasuk" class="w-full border p-0.5 rounded-md text-sm mb-1" value="${oldItem.tanggalMasuk || ''}">
+                        <input type="text" name="statusKerja" class="w-full border p-0.5 rounded-md text-sm mb-1" value="${oldItem.statusKerja || ''}" placeholder="Status Kerja">
+                        <input type="number" name="gaji" class="w-full border p-0.5 rounded-md text-sm mb-1" value="${oldItem.gaji}" placeholder="Gaji/Jam">
+                        <input type="number" name="tunjangan" class="w-full border p-0.5 rounded-md text-sm" value="${oldItem.tunjangan || 0}" placeholder="Tunjangan">
+                    `;
+                } else if (key === 'schedule_meta') {
+                     editHTML = `<input type="text" name="nama" class="w-full border p-0.5 rounded-md text-sm" value="${oldItem.nama}"><input type="number" step="0.5" name="jam" class="w-20 border p-0.5 rounded-md text-sm" value="${oldItem.jam}">`;
+                } else {
+                    editHTML = `<input type="text" name="nama" class="w-full border p-0.5 rounded-md text-sm" value="${oldItem}">`;
+                }
+                li.innerHTML = `<div class="flex-grow">${editHTML}</div><div class="flex flex-col"><button class="save-btn text-green-500 hover:text-green-700 text-xs px-1">Simpan</button><button class="cancel-btn text-gray-500 hover:text-gray-700 text-xs px-1">Batal</button></div>`;
+                
+                li.querySelector('.save-btn').addEventListener('click', async () => {
+                    let list = [...masterData[key]];
+                    const index = list.findIndex(i => (i.id || i) === id);
+                    if (index === -1) return;
+
+                    let updatedItem;
+                    if (key === 'cashiers') {
+                        updatedItem = { ...list[index], 
+                            nama: li.querySelector('[name="nama"]').value.trim(), 
+                            gaji: parseFloat(li.querySelector('[name="gaji"]').value) || 0, 
+                            tunjangan: parseFloat(li.querySelector('[name="tunjangan"]').value) || 0,
+                            tanggalMasuk: li.querySelector('[name="tanggalMasuk"]').value,
+                            statusKerja: li.querySelector('[name="statusKerja"]').value.trim(),
+                            posisi: li.querySelector('[name="posisi"]').value.trim(),
+                            lokasi: li.querySelector('[name="lokasi"]').value.trim(),
+                            alamat: li.querySelector('[name="alamat"]').value.trim(),
+                            tanggalLahir: li.querySelector('[name="tanggalLahir"]').value
+                        };
+                    } else if (key === 'schedule_meta') {
+                        updatedItem = { ...list[index], nama: li.querySelector('[name="nama"]').value.trim(), jam: parseFloat(li.querySelector('[name="jam"]').value) || 0 };
+                    } else {
+                        updatedItem = li.querySelector('[name="nama"]').value.trim();
+                    }
+                    
+                    list[index] = updatedItem;
+                    await saveMasterData(key, list);
+                    renderManagedList(key, listEl);
+                });
+                li.querySelector('.cancel-btn').addEventListener('click', () => renderManagedList(key, listEl));
+            }
+
+            function populateAllDropdowns() {
+                const populate = (key, selectId, placeholder, isFilter = false) => {
+                    const selectEl = document.getElementById(selectId), list = masterData[key] || [];
+                    if (!selectEl) return;
+                    const prompt = isFilter ? `-- Semua ${placeholder} --` : `-- Pilih ${placeholder} --`;
+                    selectEl.innerHTML = `<option value="">${prompt}</option>`;
+                    if (!isFilter && list.length === 0) { selectEl.innerHTML = `<option value="">-- Tambah ${placeholder} --</option>`; }
+                    list.forEach(item => { 
+                        const value = typeof item === 'object' ? item.nama : item;
+                        selectEl.innerHTML += `<option value="${value}">${value}</option>`;
+                    });
+                };
+                populate('cashiers', 'namaKasir', 'Karyawan');
+                populate('positions', 'posisi', 'Posisi');
+                populate('locations', 'lokasi', 'Lokasi');
+                populate('shifts', 'shift', 'Shift Setoran');
+                populate('cashiers', 'filterKasir', 'Karyawan', true);
+                populate('positions', 'filterPosisi', 'Posisi', true);
+                populate('locations', 'filterLokasi', 'Lokasi', true);
+                populate('cashiers', 'lemburanNama', 'Nama');
+                populate('cashiers', 'gajiFilterNama', 'Nama Karyawan', true);
+            }
+
+            // --- EXPORT TO EXCEL ---
+            function exportTableToExcel(tableId, filename) {
+                const table = document.getElementById(tableId);
+                if (!table || table.rows.length <= 1) {
+                    alert('Tidak ada data untuk diekspor.');
+                    return;
+                }
+                const tableClone = table.cloneNode(true);
+                
+                // Hapus kolom 'Aksi' dari klon tabel jika ada
+                const headers = Array.from(tableClone.querySelectorAll('thead th'));
+                const actionColumnIndex = headers.findIndex(th => th.innerText.toLowerCase() === 'aksi');
+                
+                if (actionColumnIndex > -1) {
+                    tableClone.querySelector('thead tr').deleteCell(actionColumnIndex);
+                    Array.from(tableClone.querySelectorAll('tbody tr')).forEach(row => {
+                        row.deleteCell(actionColumnIndex);
+                    });
+                }
+
+                const wb = XLSX.utils.table_to_book(tableClone, { sheet: "Sheet1" });
+                XLSX.writeFile(wb, `${filename}.xlsx`);
+            }
+
+            function exportPullReportToExcel(containerId, filename) {
+                const container = document.getElementById(containerId);
+                if (!container || !container.children.length || container.querySelector('p')) {
+                    alert('Tidak ada data laporan untuk diekspor.');
+                    return;
+                }
+                
+                const data = [];
+                let currentDate = '';
+                
+                Array.from(container.children).forEach(element => {
+                    if (element.tagName === 'H4') {
+                        currentDate = element.textContent;
+                    } else if (element.tagName === 'UL') {
+                        Array.from(element.querySelectorAll('li')).forEach(li => {
+                            const parts = li.textContent.split(':');
+                            if (parts.length === 2) {
+                                data.push({
+                                    'Tanggal': currentDate,
+                                    'Posisi': parts[0].trim(),
+                                    'Status': parts[1].trim()
+                                });
+                            }
+                        });
+                    }
+                });
+                
+                if (data.length === 0) {
+                    alert('Tidak dapat memproses data untuk diekspor.');
+                    return;
+                }
+
+                const ws = XLSX.utils.json_to_sheet(data);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Laporan Penarikan");
+                XLSX.writeFile(wb, `${filename}.xlsx`);
+            }
+
+            function exportScheduleToExcel(tableId, filename) {
+                const table = document.getElementById(tableId);
+                if (!table || table.rows.length === 0) {
+                    alert('Tidak ada data jadwal untuk diekspor.');
+                    return;
+                }
+
+                const data = [];
+                // Process header
+                const headerRow = table.querySelector('thead tr');
+                if (headerRow) {
+                    const headerData = [];
+                    Array.from(headerRow.cells).forEach(cell => {
+                        headerData.push(cell.innerText);
+                    });
+                    data.push(headerData);
+                }
+
+                // Process body
+                const bodyRows = table.querySelectorAll('tbody tr');
+                bodyRows.forEach(row => {
+                    const rowData = [];
+                    Array.from(row.cells).forEach(cell => {
+                        const select = cell.querySelector('select');
+                        if (select) {
+                            rowData.push(select.value);
+                        } else {
+                            rowData.push(cell.innerText);
+                        }
+                    });
+                    data.push(rowData);
+                });
+
+                if (data.length <= 1) { // Only header row or empty
+                    alert('Tidak ada data jadwal untuk diekspor.');
+                    return;
+                }
+
+                const ws = XLSX.utils.aoa_to_sheet(data);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Jadwal Kerja");
+                XLSX.writeFile(wb, `${filename}.xlsx`);
+            }
+
+            // --- EVENT LISTENERS ---
+            document.getElementById('openSettingsBtn').addEventListener('click', () => {
+                renderAllManagedLists();
+                settingsModal.style.display = 'flex'
+            });
+            document.getElementById('closeSettingsBtn').addEventListener('click', () => settingsModal.style.display = 'none');
+            document.getElementById('saveReportBtn').addEventListener('click', saveReport);
+            document.querySelectorAll('#startDate, #endDate, #filterLokasi, #filterPosisi, #filterKasir').forEach(el => el.addEventListener('input', searchReports));
+            document.getElementById('tanggal').addEventListener('input', updateBelumSetorList);
+            document.getElementById('pullChecklistDate').addEventListener('input', displayPullChecklist);
+            document.getElementById('generatePullReportBtn').addEventListener('click', generatePullReport);
+            document.getElementById('lemburanForm').addEventListener('submit', saveLembur);
+            document.getElementById('generateGajiReportBtn').addEventListener('click', generateGajiReport);
+            document.getElementById('addRowBtn').addEventListener('click', createOperationalRow);
+            document.getElementById('generateScheduleBtn').addEventListener('click', generateScheduleTable);
+
+            // --- EXPORT LISTENERS (FIXED) ---
+            document.getElementById('exportScheduleExcelBtn').addEventListener('click', () => exportScheduleToExcel('scheduleTable', 'Jadwal_Kerja'));
+            document.getElementById('exportGajiExcelBtn').addEventListener('click', () => exportTableToExcel('gajiReportTable', 'Laporan_Gaji'));
+            document.getElementById('exportKaryawanExcelBtn').addEventListener('click', () => exportTableToExcel('karyawanReportTable', 'Laporan_Karyawan'));
+            document.getElementById('exportSetoranExcelBtn').addEventListener('click', () => exportTableToExcel('laporanSetoranTable', 'Laporan_Setoran'));
+            document.getElementById('exportPullReportExcelBtn').addEventListener('click', () => exportPullReportToExcel('pullReportContainer', 'Laporan_Penarikan_Data'));
+
+            // --- INITIAL LOAD ---
+            async function initialize() {
+                await loadAllDataFromServer();
+
+                createManagedDataSection({ key: 'cashiers', title: 'Daftar Karyawan', fields: [
+                    {name: 'nama', placeholder: 'Nama Karyawan', type: 'text'}, 
+                    {name: 'alamat', placeholder: 'Alamat', type: 'text'},
+                    {name: 'tanggalLahir', placeholder: 'Tgl Lahir', type: 'date'},
+                    {name: 'posisi', placeholder: 'Posisi', type: 'text'},
+                    {name: 'lokasi', placeholder: 'Lokasi', type: 'text'},
+                    {name: 'tanggalMasuk', placeholder: 'Tgl Masuk', type: 'date'},
+                    {name: 'statusKerja', placeholder: 'Status (Aktif/Resign)', type: 'text'},
+                    {name: 'gaji', placeholder: 'Gaji/Jam', type: 'number'}, 
+                    {name: 'tunjangan', placeholder: 'Tunjangan/Bulan', type: 'number'}
+                ] });
+                createManagedDataSection({ key: 'schedule_meta', title: 'Istilah Jadwal', fields: [{name: 'nama', placeholder: 'Nama Jadwal (es: Pagi)', type: 'text'}, {name: 'jam', placeholder: 'Jam Kerja', type: 'number', step: '0.5'}] });
+                createManagedDataSection({ key: 'positions', title: 'Daftar Posisi', fields: [{name: 'nama', placeholder: 'Posisi Baru', type: 'text'}] });
+                createManagedDataSection({ key: 'locations', title: 'Daftar Lokasi', fields: [{name: 'nama', placeholder: 'Lokasi Baru', type: 'text'}] });
+                createManagedDataSection({ key: 'shifts', title: 'Daftar Shift Setoran', fields: [{name: 'nama', placeholder: 'Shift Baru', type: 'text'}] });
+                
+                renderAllManagedLists();
+                populateDenominations();
+                createOperationalRow();
+                setDefaultDate();
+                populateAllDropdowns();
+                generateScheduleTable();
+                calculateAll();
+                searchReports();
+                displayPullChecklist();
+                updateBelumSetorList();
+                switchTab('jadwalGaji');
+            }
+// Mendaftarkan Asisten Cerdas (Service Worker)
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js')
+        .then(() => console.log('Service Worker berhasil didaftarkan.'))
+        .catch(err => console.error('Pendaftaran Service Worker gagal:', err));
+}
+            initialize();
+        });
+    </script>
+</body>
+</html>
+

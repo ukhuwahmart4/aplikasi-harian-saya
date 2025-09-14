@@ -1,0 +1,20 @@
+{
+  "name": "Tugas Harian",
+  "short_name": "Tugas Harian",
+  "start_url": "harian.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3b82f6",
+  "icons": [
+    {
+      "src": "https://www.google.com/s2/favicons?domain=google.com&sz=192",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "https://www.google.com/s2/favicons?domain=google.com&sz=512",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
+}
